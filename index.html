@@ -468,6 +468,13 @@
     </div>
 
     <script>
+        // Helper aman untuk merender ikon Lucide
+        function safeCreateIcons() {
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
+        }
+
         // State Aplikasi (In-Memory)
         let isAdminMode = false;
         let activeCategory = 'Semua';
@@ -486,29 +493,54 @@
             email: 'smpn01tbw@gmail.com'
         };
 
-        let documents = [
-            { id: 1, title: 'Kalender Akademik Tahun Ajaran 2026/2027', category: 'Kurikulum', date: '15 Jul 2026', url: 'https://drive.google.com/' },
-            { id: 2, title: 'Panduan & Persyaratan PPDB 2026', category: 'PPDB', date: '02 Jun 2026', url: 'https://drive.google.com/' },
-            { id: 3, title: 'Surat Edaran Libur Semester Ganjil', category: 'Surat Edaran', date: '10 Des 2026', url: 'https://drive.google.com/' },
-            { id: 4, title: 'Formulir Pengajuan Izin Siswa', category: 'Administrasi', date: '20 Agu 2026', url: 'https://drive.google.com/' },
-            { id: 5, title: 'Arsip Ijazah Angkatan 2025/2026', category: 'Ijazah', date: '18 Jun 2026', url: 'https://drive.google.com/' },
-            { id: 6, title: 'Rekap Raport Semester Ganjil 2026/2027', category: 'Raport', date: '21 Des 2026', url: 'https://drive.google.com/' }
-        ];
-
         let programs = [
-            { id: 'prog-1', title: 'Kelas Digital & Sains', desc: 'Pembelajaran berbasis komputer, laboratorium sains modern, dan pengenalan pemrograman.', icon: 'cpu' },
-            { id: 'prog-2', title: 'Penguatan Bahasa Asing', desc: 'Program bilingual Bahasa Inggris dan klub bahasa untuk meningkatkan daya saing internasional.', icon: 'globe' },
-            { id: 'prog-3', title: 'Bina Prestasi & Ekskul', desc: 'Pembinaan intensif olimpiade sains, olahraga, seni, dan organisasi kepemimpinan siswa.', icon: 'trophy' }
+            {
+                id: 'prog-1',
+                title: 'Kelas Digital & Sains',
+                desc: 'Pembelajaran berbasis teknologi informasi dan praktikum laboratorium untuk mengasah daya nalar kritis siswa.',
+                icon: 'cpu'
+            },
+            {
+                id: 'prog-2',
+                title: 'Literasi & Bahasa',
+                desc: 'Penguatan kemampuan membaca, menulis, serta komunikasi Bahasa Indonesia dan Bahasa Inggris sejak dini.',
+                icon: 'globe'
+            },
+            {
+                id: 'prog-3',
+                title: 'Bina Prestasi & Karakter',
+                desc: 'Pembinaan olimpiade, olahraga, seni, serta kegiatan keagamaan dan kepramukaan untuk membentuk generasi berkarakter.',
+                icon: 'trophy'
+            }
         ];
 
-        // Render Ikon Lucide secara aman
-        function safeCreateIcons() {
-            try {
-                if (typeof lucide !== 'undefined' && lucide.createIcons) {
-                    lucide.createIcons();
+        let documents = [
+            { id: '1', title: 'Kalender Akademik Tahun Ajaran 2026/2027', category: 'Kurikulum', date: '15 Jul 2026', url: 'https://drive.google.com/' },
+            { id: '2', title: 'Panduan & Persyaratan PPDB 2026', category: 'PPDB', date: '02 Jun 2026', url: 'https://drive.google.com/' },
+            { id: '3', title: 'Surat Edaran Libur Semester Ganjil', category: 'Surat Edaran', date: '10 Des 2026', url: 'https://drive.google.com/' },
+            { id: '4', title: 'Formulir Pengajuan Izin Siswa', category: 'Administrasi', date: '20 Agu 2026', url: 'https://drive.google.com/' },
+            { id: '5', title: 'Arsip Ijazah Angkatan 2025/2026', category: 'Ijazah', date: '18 Jun 2026', url: 'https://drive.google.com/' },
+            { id: '6', title: 'Rekap Raport Semester Ganjil 2026/2027', category: 'Raport', date: '21 Des 2026', url: 'https://drive.google.com/' }
+        ];
+
+        // Muat cadangan lokal agar data tidak hilang saat offline
+        try {
+            const savedLocalDocs = localStorage.getItem('smpn1tibawa_docs');
+            if (savedLocalDocs) {
+                const parsedDocs = JSON.parse(savedLocalDocs);
+                if (Array.isArray(parsedDocs) && parsedDocs.length > 0) {
+                    documents = parsedDocs;
                 }
+            }
+        } catch (e) {
+            console.warn('Tidak bisa membaca localStorage:', e);
+        }
+
+        function saveLocalDocs() {
+            try {
+                localStorage.setItem('smpn1tibawa_docs', JSON.stringify(documents));
             } catch (e) {
-                console.warn('Lucide icons gagal dimuat:', e);
+                console.warn('Tidak bisa menyimpan ke localStorage:', e);
             }
         }
 
@@ -745,6 +777,7 @@
 
             if (!finalUrl && fileInput.files && fileInput.files[0]) {
                 finalUrl = URL.createObjectURL(fileInput.files[0]);
+                showToast('Info: File lokal hanya bisa dibuka di perangkat ini. Gunakan link Google Drive agar bisa dibuka semua orang.');
             }
             if (!finalUrl) {
                 showToast('Harap pilih file atau masukkan tautan dokumen!');
@@ -753,25 +786,32 @@
 
             const now = new Date();
             const dateStr = now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+            const tempId = String(Date.now());
             const newDoc = { title, category, date: dateStr, url: finalUrl, createdAt: Date.now() };
 
+            // Langsung tampilkan di tabel & simpan cadangan lokal (Optimistic Update)
+            documents.unshift({ id: tempId, ...newDoc });
+            saveLocalDocs();
+            renderDocuments();
             closeModal('add-doc-modal');
+
             if (window.saveCloudDocument) {
-                window.saveCloudDocument(newDoc);
+                window.saveCloudDocument(newDoc, tempId);
             } else {
-                documents.unshift({ id: String(Date.now()), ...newDoc });
-                renderDocuments();
-                showToast('Dokumen berhasil ditambahkan!');
+                showToast('Dokumen berhasil ditambahkan (lokal)!');
             }
         }
 
         // Hapus Dokumen
         function deleteDocument(id) {
+            const strId = String(id);
+            documents = documents.filter(d => String(d.id) !== strId);
+            saveLocalDocs();
+            renderDocuments();
+
             if (window.deleteCloudDocument) {
-                window.deleteCloudDocument(id);
+                window.deleteCloudDocument(strId);
             } else {
-                documents = documents.filter(d => String(d.id) !== String(id));
-                renderDocuments();
                 showToast('Dokumen berhasil dihapus.');
             }
         }
@@ -951,6 +991,7 @@
                         });
                         cloudDocs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
                         documents = cloudDocs;
+                        saveLocalDocs();
                         renderDocuments();
                     }
                 }, (error) => {
@@ -995,29 +1036,29 @@
         };
 
         // Fungsi simpan dokumen ke Cloud
-        window.saveCloudDocument = async function(newDoc) {
+        window.saveCloudDocument = async function(newDoc, tempId) {
             if (!db) {
-                documents.unshift({ id: String(Date.now()), ...newDoc });
-                renderDocuments();
+                showToast('Dokumen tersimpan lokal.');
                 return;
             }
             try {
                 const docsRef = collection(db, 'documents');
-                await addDoc(docsRef, newDoc);
+                const docRef = await addDoc(docsRef, newDoc);
+                // Perbarui ID sementara menjadi ID asli dari Firestore
+                documents = documents.map(d => String(d.id) === String(tempId) ? { ...d, id: docRef.id } : d);
+                saveLocalDocs();
+                renderDocuments();
                 showToast('Dokumen tersimpan di Firebase!');
             } catch (err) {
                 console.error('Gagal menyimpan dokumen ke Firebase:', err);
-                showToast('Gagal simpan ke Firebase: ' + err.message);
-                documents.unshift({ id: String(Date.now()), ...newDoc });
-                renderDocuments();
+                showToast('Tersimpan lokal (Firebase: ' + err.message + ')');
             }
         };
 
         // Fungsi hapus dokumen dari Cloud
         window.deleteCloudDocument = async function(docId) {
             if (!db) {
-                documents = documents.filter(d => String(d.id) !== String(docId));
-                renderDocuments();
+                showToast('Dokumen dihapus (lokal).');
                 return;
             }
             try {
@@ -1026,8 +1067,7 @@
                 showToast('Dokumen dihapus dari Firebase.');
             } catch (err) {
                 console.error('Gagal menghapus dokumen di Firebase:', err);
-                documents = documents.filter(d => String(d.id) !== String(docId));
-                renderDocuments();
+                showToast('Dokumen dihapus lokal.');
             }
         };
 
