@@ -774,7 +774,6 @@
 
         let db = null;
         let auth = null;
-        let currentUser = null;
 
         async function initCloudStorage() {
             try {
@@ -782,11 +781,10 @@
                 auth = getAuth(app);
                 db = getFirestore(app);
 
-                // Login anonim agar bisa membaca & menulis ke Firestore
-                const cred = await signInAnonymously(auth);
-                currentUser = cred.user;
-
-                if (!currentUser) return;
+                // Coba login anonim (tidak memblokir Firestore jika belum diaktifkan)
+                signInAnonymously(auth).catch((authErr) => {
+                    console.warn('Info: Anonymous Auth belum aktif, melanjutkan tanpa auth:', authErr.message);
+                });
 
                 // Listener Identitas Sekolah
                 const identityRef = doc(db, 'schoolSettings', 'identity');
@@ -815,6 +813,7 @@
                     console.error('Gagal memuat arsip dokumen:', error);
                 });
 
+                console.log('Firebase Firestore SMPN 1 TIBAWA siap digunakan.');
             } catch (err) {
                 console.error('Inisialisasi cloud gagal:', err);
             }
@@ -837,23 +836,23 @@
             applyIdentityToDOM();
             closeModal('edit-identity-modal');
 
-            if (db && currentUser) {
+            if (db) {
                 try {
                     const identityRef = doc(db, 'schoolSettings', 'identity');
                     await setDoc(identityRef, updatedIdentity);
-                    showToast('Identitas sekolah tersimpan permanen di cloud!');
+                    showToast('Identitas sekolah tersimpan permanen di Firebase!');
                 } catch (err) {
-                    console.error('Gagal menyimpan identitas:', err);
-                    showToast('Tersimpan lokal (pastikan Firestore & Anonymous Auth sudah aktif).');
+                    console.error('Gagal menyimpan identitas ke Firebase:', err);
+                    showToast('Gagal menyimpan ke Firebase: ' + err.message);
                 }
             } else {
-                showToast('Identitas sekolah berhasil diperbarui!');
+                showToast('Identitas sekolah diperbarui (lokal).');
             }
         };
 
         // Fungsi simpan dokumen ke Cloud
         window.saveCloudDocument = async function(newDoc) {
-            if (!db || !currentUser) {
+            if (!db) {
                 documents.unshift({ id: String(Date.now()), ...newDoc });
                 renderDocuments();
                 return;
@@ -861,8 +860,10 @@
             try {
                 const docsRef = collection(db, 'documents');
                 await addDoc(docsRef, newDoc);
+                showToast('Dokumen tersimpan di Firebase!');
             } catch (err) {
-                console.error('Gagal menyimpan dokumen ke cloud:', err);
+                console.error('Gagal menyimpan dokumen ke Firebase:', err);
+                showToast('Gagal simpan ke Firebase: ' + err.message);
                 documents.unshift({ id: String(Date.now()), ...newDoc });
                 renderDocuments();
             }
@@ -870,7 +871,7 @@
 
         // Fungsi hapus dokumen dari Cloud
         window.deleteCloudDocument = async function(docId) {
-            if (!db || !currentUser) {
+            if (!db) {
                 documents = documents.filter(d => String(d.id) !== String(docId));
                 renderDocuments();
                 return;
@@ -878,8 +879,9 @@
             try {
                 const docRef = doc(db, 'documents', docId);
                 await deleteDoc(docRef);
+                showToast('Dokumen dihapus dari Firebase.');
             } catch (err) {
-                console.error('Gagal menghapus dokumen di cloud:', err);
+                console.error('Gagal menghapus dokumen di Firebase:', err);
                 documents = documents.filter(d => String(d.id) !== String(docId));
                 renderDocuments();
             }
