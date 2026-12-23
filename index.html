@@ -755,41 +755,41 @@
         });
     </script>
 
-    <!-- Integrasi Penyimpanan Cloud Permanen (Firebase) -->
+    <!-- Integrasi Penyimpanan Cloud Permanen (Firebase SMPN 1 TIBAWA) -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, addDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        // Konfigurasi Firebase milik SMP NEGERI 1 TIBAWA
+        const firebaseConfig = {
+            apiKey: "AIzaSyDcGPnFbuDtyJwfF5VAzQU8o0uG5WXznDU",
+            authDomain: "smpn1tibawa.firebaseapp.com",
+            projectId: "smpn1tibawa",
+            storageBucket: "smpn1tibawa.firebasestorage.app",
+            messagingSenderId: "417680467998",
+            appId: "1:417680467998:web:8c16db086593fd14e1260f",
+            measurementId: "G-5TGD193JG0"
+        };
+
         let db = null;
         let auth = null;
         let currentUser = null;
 
         async function initCloudStorage() {
             try {
-                if (typeof __firebase_config === 'undefined') {
-                    console.warn('Konfigurasi cloud tidak ditemukan, menggunakan mode memori lokal.');
-                    return;
-                }
-                const firebaseConfig = JSON.parse(__firebase_config);
                 const app = initializeApp(firebaseConfig);
                 auth = getAuth(app);
                 db = getFirestore(app);
 
-                // Rule 3: Auth sebelum query
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
-                    currentUser = cred.user;
-                } else {
-                    const cred = await signInAnonymously(auth);
-                    currentUser = cred.user;
-                }
+                // Login anonim agar bisa membaca & menulis ke Firestore
+                const cred = await signInAnonymously(auth);
+                currentUser = cred.user;
 
                 if (!currentUser) return;
 
-                // Listener Identitas Sekolah (Public Data - Rule 1)
-                const identityRef = doc(db, 'artifacts', appId, 'public', 'data', 'schoolSettings', 'identity');
+                // Listener Identitas Sekolah
+                const identityRef = doc(db, 'schoolSettings', 'identity');
                 onSnapshot(identityRef, (snap) => {
                     if (snap.exists()) {
                         schoolIdentity = { ...schoolIdentity, ...snap.data() };
@@ -799,15 +799,14 @@
                     console.error('Gagal memuat identitas sekolah:', error);
                 });
 
-                // Listener Arsip Dokumen (Public Data - Rule 1 & Rule 2)
-                const docsRef = collection(db, 'artifacts', appId, 'public', 'data', 'documents');
+                // Listener Arsip Dokumen
+                const docsRef = collection(db, 'documents');
                 onSnapshot(docsRef, (snapshot) => {
                     if (!snapshot.empty) {
                         const cloudDocs = [];
                         snapshot.forEach(docSnap => {
                             cloudDocs.push({ id: docSnap.id, ...docSnap.data() });
                         });
-                        // Sort di memori JavaScript (Rule 2: tanpa orderBy)
                         cloudDocs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
                         documents = cloudDocs;
                         renderDocuments();
@@ -822,7 +821,6 @@
         }
 
         // Override fungsi saveIdentity agar menyimpan ke Cloud
-        const originalSaveIdentity = window.saveIdentity;
         window.saveIdentity = async function(e) {
             e.preventDefault();
             const updatedIdentity = {
@@ -841,12 +839,12 @@
 
             if (db && currentUser) {
                 try {
-                    const identityRef = doc(db, 'artifacts', appId, 'public', 'data', 'schoolSettings', 'identity');
+                    const identityRef = doc(db, 'schoolSettings', 'identity');
                     await setDoc(identityRef, updatedIdentity);
                     showToast('Identitas sekolah tersimpan permanen di cloud!');
                 } catch (err) {
                     console.error('Gagal menyimpan identitas:', err);
-                    showToast('Tersimpan lokal (gagal sinkron ke cloud).');
+                    showToast('Tersimpan lokal (pastikan Firestore & Anonymous Auth sudah aktif).');
                 }
             } else {
                 showToast('Identitas sekolah berhasil diperbarui!');
@@ -861,7 +859,7 @@
                 return;
             }
             try {
-                const docsRef = collection(db, 'artifacts', appId, 'public', 'data', 'documents');
+                const docsRef = collection(db, 'documents');
                 await addDoc(docsRef, newDoc);
             } catch (err) {
                 console.error('Gagal menyimpan dokumen ke cloud:', err);
@@ -878,7 +876,7 @@
                 return;
             }
             try {
-                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'documents', docId);
+                const docRef = doc(db, 'documents', docId);
                 await deleteDoc(docRef);
             } catch (err) {
                 console.error('Gagal menghapus dokumen di cloud:', err);
